@@ -67,7 +67,7 @@
       (for [y (reverse (range size))]
         (str " "
              (apply str
-                    (for [x (reverse (range size))]
+                    (for [x (range size)]
                       (let [cell (get-in board [x y])
                             cell (if (and (= cell :empty)
                                           (= blocked [x y]))

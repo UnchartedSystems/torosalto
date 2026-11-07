@@ -515,7 +515,7 @@
                  (mapv #(get-in % [:form-params :input]) @requests)))
           (doseq [[turn result] (map vector [1 2 3] [first-turn second-turn third-turn])]
             (is (= (turn-output turn) (:output result)))
-            (is (= (str "Considering move. Move " turn) (:text result))))
+            (is (= (str "Move " turn) (:text result))))
           (doseq [request @requests]
             (is (= "text/event-stream" (:accept request)))
             (is (= {:model "gpt-6.1-sol" :reasoning {:context "all_turns"}
@@ -552,6 +552,88 @@
         (is (= "Cannot do that." (:refusal result)))
         (is (= (:output response) (:output result)))
         (is (= (into [{:role "user" :content "Hello"}] (:output response)) (:history result)))))))
+
+(deftest commentary-is-never-a-final-answer
+  (let [message (fn [phase text]
+                  {:type "message" :role "assistant" :phase phase
+                   :content [{:type "output_text" :text text}]})]
+    (doseq [[output expected] [[[(message "commentary" "Thinking")]
+                               ""]
+                              [[(message "commentary" "Thinking") (message nil "A1")]
+                               "A1"]
+                              [[(message nil "Legacy text") (message "final_answer" "B1")]
+                               "B1"]]]
+      (is (= expected (:text (private-call 'response-result {:output output})))))))
+
+(deftest instructions-and-model-specific-reasoning
+  (save-session! (session))
+  (let [requests (atom [])]
+    (with-redefs [http/request (fn [request]
+                                (swap! requests conj request)
+                                {:status 200 :headers {} :body (stream completed-stream)})]
+      (let [ask! (openai/session {:model "test" :instructions "Game rules" :reasoning nil})]
+        (is (= {:text "4" :meta {:model "test-model" :response-id "resp_test"
+                                 :usage {:input_tokens 10 :output_tokens 1}}}
+               (ask! "First")))
+        (ask! "Second"))
+      (openai/ask! {:model "test" :question "Third" :reasoning {:effort "low"}}))
+    (doseq [request (take 2 @requests)]
+      (is (= "Game rules" (get-in request [:form-params :instructions])))
+      (is (not (contains? (:form-params request) :reasoning))))
+    (is (= (into [{:role "user" :content "First"}]
+                 (conj (:output completed-response) {:role "user" :content "Second"}))
+           (get-in @requests [1 :form-params :input])))
+    (is (= {:effort "low"} (get-in @requests [2 :form-params :reasoning])))))
+
+(deftest sessions-isolate-history-and-commit-only-completed-calls
+  (let [requests (atom [])
+        a (openai/session {:model "same-model"})
+        b (openai/session {:model "same-model"})]
+    (with-redefs [openai/ask!
+                  (fn [{:keys [question history] :as request}]
+                    (swap! requests conj request)
+                    (when (= "fail" question) (throw (ex-info "Failed request" {})))
+                    (cond-> {:text question :history (conj history question)}
+                      (= "refuse" question) (assoc :refusal "No")))]
+      (a "first")
+      (b "other")
+      (is (thrown? clojure.lang.ExceptionInfo (a "fail")))
+      (is (= "No" (:refusal (a "refuse"))))
+      (a "correct")
+      (b "again")
+      (is (= [[] [] ["first"] ["first"] ["first" "refuse"] ["other"]]
+             (mapv :history @requests)))
+      (is (= {:text "last" :meta {}} (a "last"))))))
+
+(deftest session-calls-are-serialized
+  (let [ask! (openai/session {:model "test"})
+        histories (atom [])
+        started (CountDownLatch. 1)
+        second-attempted (CountDownLatch. 1)
+        second-entered (CountDownLatch. 1)
+        release (CountDownLatch. 1)
+        executor (Executors/newFixedThreadPool 2)]
+    (try
+      (with-redefs [openai/ask!
+                    (fn [{:keys [question history]}]
+                      (swap! histories conj history)
+                      (when (= question "second") (.countDown second-entered))
+                      (when (= question "first")
+                        (.countDown started)
+                        (when-not (.await release 5 TimeUnit/SECONDS)
+                          (throw (ex-info "Test timed out" {}))))
+                      {:text question :history (conj history question)})]
+        (let [first-call (.submit executor ^Callable (fn [] (ask! "first")))]
+          (is (.await started 5 TimeUnit/SECONDS))
+          (let [second-call (.submit executor ^Callable
+                                     (fn [] (.countDown second-attempted) (ask! "second")))]
+            (is (.await second-attempted 5 TimeUnit/SECONDS))
+            (is (not (.await second-entered 100 TimeUnit/MILLISECONDS)))
+            (.countDown release)
+            (is (= "first" (:text (.get first-call 5 TimeUnit/SECONDS))))
+            (is (= "second" (:text (.get second-call 5 TimeUnit/SECONDS))))
+            (is (= [[] ["first"]] @histories)))))
+      (finally (.countDown release) (.shutdownNow executor)))))
 
 (deftest response-content-type
   (save-session! (session))

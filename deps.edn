@@ -23,7 +23,7 @@
    :main-opts ["=m" "torosalto.server"]}
 
   :play
-  {:main-opts ["-X" "torosalto.cli/start"]}
+  {:main-opts ["-m" "torosalto.cli"]}
   
   :cljs
   {:extra-paths ["src/client"]

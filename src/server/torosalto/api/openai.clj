@@ -453,10 +453,12 @@
           (recur items))))))
 
 (defn- response-result [{:keys [output model id usage]}]
-  (let [parts (->> output
-                   (filter #(and (= "message" (:type %)) (= "assistant" (:role %))))
-                   (mapcat :content))
-        text (apply str (keep #(when (= "output_text" (:type %)) (:text %)) parts))
+  (let [messages (filter #(and (= "message" (:type %)) (= "assistant" (:role %))) output)
+        finals (filter #(= "final_answer" (:phase %)) messages)
+        answer (if (seq finals) finals (filter #(nil? (:phase %)) messages))
+        parts (mapcat :content messages)
+        text (apply str (keep #(when (= "output_text" (:type %)) (:text %))
+                              (mapcat :content answer)))
         refusal (apply str (keep #(when (= "refusal" (:type %)) (:refusal %)) parts))]
     (cond-> {:text text :model model :response-id id :usage usage :output output}
       (seq refusal) (assoc :refusal refusal))))
@@ -467,22 +469,46 @@
    :output retains all response items, including encrypted reasoning; :history
    contains the full exchange so far. Pass it directly to the next call.
    Use a model supporting reasoning.context=all_turns, such as gpt-6.1-sol.
+   :text contains only the final answer, excluding phased commentary.
+   Optional :instructions are sent on every request. :reasoning defaults to
+   all_turns context; pass nil to omit it for models without this support.
    A model refusal is returned explicitly in :refusal.
    Renew saved credentials automatically; run login! first if sign-in is needed."
-  [{:keys [model question history] :or {history []}}]
+  [{:keys [model question history instructions] :or {history []} :as options}]
   (when-not (and (nonblank? model) (nonblank? question))
     (fail! "Provide nonblank :model and :question strings." {}))
   (when-not (or (nil? history) (sequential? history))
     (fail! "Provide :history as a sequence of Responses input/output items." {}))
-  (let [input (conj (vec history) {:role "user" :content question})
+  (when-not (or (nil? instructions) (string? instructions))
+    (fail! "Provide :instructions as a string." {}))
+  (let [reasoning (get options :reasoning {:context "all_turns"})
+        input (conj (vec history) {:role "user" :content question})
         response (request! {:method :post :url (str resource "/responses")
                             :headers (auth-headers) :accept "text/event-stream" :content-type :json
-                            :form-params {:model model
-                                          :reasoning {:context "all_turns"}
-                                          :input input
-                                          :store false :stream true}}
+                            :form-params (cond-> {:model model :input input
+                                                 :store false :stream true}
+                                           (some? reasoning) (assoc :reasoning reasoning)
+                                           (some? instructions) (assoc :instructions instructions))}
                            await-response!)]
     (assoc (response-result response) :history (into input (:output response)))))
+
+(defn session
+  "Create an independent text session, without making a request.
+   Options are the model, instructions, and reasoning options accepted by ask!.
+   The returned function accepts a prompt and returns {:text :meta}, with an
+   optional :refusal. It owns conversation history and serializes its calls;
+   failed requests leave history unchanged. Create one session per player."
+  [options]
+  (let [options (select-keys options [:model :instructions :reasoning])
+        history (atom [])
+        lock (Object.)]
+    (fn [prompt]
+      (locking lock
+        (let [result (ask! (assoc options :question prompt :history @history))]
+          (reset! history (:history result))
+          (cond-> {:text (:text result)
+                   :meta (select-keys result [:model :response-id :usage])}
+            (:refusal result) (assoc :refusal (:refusal result))))))))
 
 (comment
   ;; Restart the REPL after dependency changes.
