@@ -14,11 +14,14 @@
 
 (defn start! []
   (match/start (rules/make-game)
-               {:open-session human-session :view :show}
-               {:open-session human-session :view :llm-show}
-               {:log match/log-game}))
+               ))
 
 (defn -main [& _] (start!))
 
 (comment
-  (start!))
+  (match/start (rules/make-game)
+               {:agent :human
+                :skip-prompt? true
+                :format :color-board}
+               {:agent :human
+                :format :color-board}))
