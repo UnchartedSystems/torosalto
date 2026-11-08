@@ -29,7 +29,11 @@
   {:color-board
    (fn [states turns]
      (str (display/show-game (peek states)) "\n"
-          (when (peek turns)  (notation/format-turn (peek turns)))))})
+          (when (peek turns)  (notation/format-turn (peek turns)))))
+   :simple-board
+   (fn [states turns]
+     (str (display/llm-show-game (peek states)) "\n"
+          (when (peek turns) (notation/format-turn (peek turns)))))})
 
 (defn prep-player [{:keys [agent format skip-prompt?]}]
   {:agent (get agents agent)

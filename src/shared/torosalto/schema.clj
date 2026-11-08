@@ -113,7 +113,6 @@
      [:size [:= n]]
      [:turn-number [:int {:min 1 :max safe-max}]]
      [:blocked [:or coords [:enum false nil]]]
-     [:next-blocked {:optional true} :nil]
      [:version [:= 0]]
      [:result {:optional true} [:maybe Result]]
      [:player Stone]

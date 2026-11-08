@@ -24,13 +24,12 @@
 (defn make-game
   ([] (make-game {}))
   
-  ([{:keys [size turn-number player blocked next-blocked prison cells]}]
+  ([{:keys [size turn-number player blocked prison cells]}]
    (let [size (or size 10)
          empty-board (vec (repeat size (vec (repeat size :empty))))
          game {:size size
                :turn-number (or turn-number 1)
                :blocked (or blocked nil)
-               :next-blocked (or next-blocked nil)
                :version 0
                :player (or player :red)
                :prison (or prison {:red 0 :blue 0})
@@ -45,26 +44,6 @@
 (def small-game
   (make-game
    {:size 8}))
-
-(def test-game
-  (make-game
-   {:prison {:red 3 :blue 1}
-    :cells
-    [[[3 5] :red] [[3 3] :red] [[2 6] :blue]
-     [[2 5] :red] [[2 3] :red] [[1 4] :red]
-     [[5 5] :red] [[8 8] :blue] [[8 7] :red]
-     [[7 8] :red] [[9 8] :blue] [[7 8] :blue]
-     [[8 9] :red] [[6 9] :red] [[5 9] :blue]
-     [[9 9] :red] [[1 1] :red] [[7 0] :red]
-     [[9 2] :red] [[5 4] :blue] [[5 3] :blue]
-     [[0 8] :blue]]}))
-
-(def won-game
-  (make-game
-   {:cells
-    [[[4 4] :red] [[4 3] :red] [[4 2] :red] [[4 5] :blue] [[4 6] :red]
-     [[9 7] :red] [[0 8] :red] [[8 6] :red] [[7 5] :red] [[6 4] :red]
-     [[0 4] :blue] [[1 3] :blue] [[2 2] :blue] [[3 1] :blue] [[4 0] :blue]]}))
 
 ;;;; Utilities
 
@@ -93,8 +72,6 @@
            (mapv #(vector % (get-in board (move coords % size)))
                  adjacencies)))
 
-
-
 ;;;; Legality Checks
 
 (defn- throw-error! [e]
@@ -104,7 +81,8 @@
                {::error e}))))
 
 (defn- legal-position? [coords size]
-  (and (= 2 (count coords))
+  (and (vector? coords)
+       (= 2 (count coords))
        (let [[x y] coords]
          (and (int? x) (int? y)
               (<= 0 x) (< x size)
@@ -238,6 +216,7 @@
        (mapv count)
        (reduce max 0)))
 
+;; TODO: Make efficient
 ;; Sloppy but works: get-adj-stones wraps.
 ;; Plenty of redundant work.
 ;; When will win be checked? A player can win by hopping (specially on an odd board)
@@ -249,10 +228,10 @@
 
 ;;;; Move Actions
 
-(defn place [{:keys [player board] :as game} coords]
+(defn- place [{:keys [player board] :as game} coords]
   (assoc game :board (assoc-in board coords player)))
 
-(defn free [{:keys [player prison board] :as game} coords-1 coords-2]
+(defn- free [{:keys [player prison board] :as game} coords-1 coords-2]
   (-> game
       (update-in [:prison player] - 2)
       (place coords-1)
@@ -313,11 +292,13 @@
         (when-not place-coords game)
      
         (throw-error!
-         (or (open-place-error game place-coords)
-             (when-not (<= 2 (count directions))
-               {:error :hop-action/invalid-place
-                :details {:directions directions
-                          :place-coords place-coords}})))
+         (when-not (<= 2 (count directions))
+           {:error :hop-action/invalid-place
+            :details {:directions directions
+                      :place-coords place-coords}}))
+        
+        (throw-error!
+         (open-place-error game place-coords))
      
      (place game place-coords))))
 
@@ -396,6 +377,20 @@
         (do (println error) error)
         (throw e)))))
 
+
+(def test-game
+  (make-game
+   {:prison {:red 3 :blue 1}
+    :cells
+    [[[3 5] :red] [[3 3] :red] [[2 6] :blue]
+     [[2 5] :red] [[2 3] :red] [[1 4] :red]
+     [[5 5] :red] [[8 8] :blue] [[8 7] :red]
+     [[7 8] :red] [[9 8] :blue] [[7 8] :blue]
+     [[8 9] :red] [[6 9] :red] [[5 9] :blue]
+     [[9 9] :red] [[1 1] :red] [[7 0] :red]
+     [[9 2] :red] [[5 4] :blue] [[5 3] :blue]
+     [[0 8] :blue]]}))
+
 (comment
   (process-message
    {:version 0
@@ -407,7 +402,6 @@
                      :directions [[0 -1]
                                   [-1 0]
                                   [0 1]]}}}))
-
 
 (comment
   (process-message

@@ -24,4 +24,4 @@
                 :skip-prompt? true
                 :format :color-board}
                {:agent :human
-                :format :color-board}))
+                :format :simple-board}))

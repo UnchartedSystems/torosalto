@@ -223,7 +223,6 @@
                   :player ({"R" :red "B" :blue} player)
                   :prison {:red (parse-long red-prison) :blue (parse-long blue-prison)}
                   :blocked (when blocked (square->coords blocked))
-                  :next-blocked nil
                   :result result
                   :version 0
                   :board (mapv #(parse-column size %) columns)}]
