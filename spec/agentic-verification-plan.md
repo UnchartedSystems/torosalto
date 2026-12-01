@@ -13,7 +13,6 @@ Right now this spec is oriented towards the clojure components of ToroSalto.
  - Linting that warns on mutable state, with a whitelist?
    - Testing needs to be whitelisted by default
  - Linting that warns on macros, with a whitelist?
-   - Testing needs to be whitelisted by default
  - Linting on keys that aren't namespace qualified?
    - Useful in a few limited context, but very noisy. Not a priority.
 
@@ -38,10 +37,11 @@ Right now this spec is oriented towards the clojure components of ToroSalto.
 2. A single `bb verify` or `clj ... verify` should be able to run every passing layer of verification and directly provide feedback to the agent.
 
 3. Over the long term, verification configuration should be protected from reward hacking tampering in a way that informs the human of changes.
+ - Maybe this can be practically done with the verification function itself, by checking a jj diff and providing a human readable error on changes to verification oriented files?
 
 ## Deterministic Code Formatting
 
-Investigate options!
+Investigate cljfmt!
 
 ## Deterministic Static Analysis
 1. Clj-Kondo will perform advanced static analysis of the codebase that can integrate with other forms of verification like Malli to act as first line of standards assurance, verification, and architectural enforcement.
@@ -62,7 +62,7 @@ Investigate options!
  - Fuzzing & Property testing using Malli & custom outlier game state property test code
  
 3. Behavioural performance logging.
- - Evaluate libraries and strategies here, runtime tests often have overhead even without active evaluations.
+ - Evaluate libraries and strategies here, runtime tests like tufte often have overhead even without active evaluations. I could also use criterium. Consider if REPL access changes trade-offs.
   
 4. *warn-on-reflection*, *warn-on-boxed-math*.
  - boxed-math is only useful in certain performance critical contexts.
