@@ -257,7 +257,7 @@
                         (assoc-in hopped-coords :empty)
                         (assoc-in landing-coords attacker)))})))
 
-(defn evaluate-hops [game coords directions]
+ (defn evaluate-hops [game coords directions]
   (throw-error!
    (when-not (m/validate schema/Directions directions)
      {:error :hops/not-orthogonal-or-diagonal
@@ -307,11 +307,12 @@
    :blue :red})
 
 (defn next-turn [{:keys [player turn-number blocked next-blocked] :as game}]
-  (assoc game
-         :turn-number (inc turn-number)
-         :player (player next-player)
-         :blocked next-blocked
-         :next-blocked nil))
+  (-> game
+   (assoc :turn-number (inc turn-number)
+          :player (player next-player)
+          :blocked next-blocked)
+   (dissoc :next-blocked)))
+
 
 (defn process-turn* [{:keys [player] :as game} {:keys [action details]}]
   (schema/throw-violation! schema/Game game)

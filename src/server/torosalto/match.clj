@@ -1,5 +1,4 @@
 (ns torosalto.match
-  "Run text players without knowing their API or conversation representation."
   (:require [clojure.string :as str]
             [torosalto.rules :as rules]
             [torosalto.schema :as schema]
@@ -11,6 +10,15 @@
 (def rule-guide (slurp "rules.md"))
 (def notation-guide (slurp "notation.md"))
 (def start-prompt (str instructions "\n \n" rule-guide "\n \n" notation-guide "\n"))
+
+;; TODO:
+;; - Stop associating opaque functions directly within players, hold a readable key ref (like :human, :color-board)
+;; - Rethink Play Turn implementation: identify assumptions
+;;   - One color goes first, active:inactive is not red:blue
+;;   - Prompts are a turn count
+;;   - What happens at win? Is this an option?
+;; - Let's implement an interface/component setup?
+;; - Is this the right place for formats?
 
 (defn play-turn [states turns metadata active-player inactive-player]
   (let [{:keys [agent session skip-prompt? format]} active-player

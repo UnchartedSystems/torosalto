@@ -12,9 +12,15 @@
       {:text text}
       (throw (ex-info "Player input closed." {:type :input-closed})))))
 
+;; TODO: select options through some simple interface for the match.
 (defn start! []
-  (match/start (rules/make-game)
-               ))
+  (match/start
+   (rules/make-game)
+   {:agent :human
+    :skip-prompt? true
+    :format :color-board}
+   {:agent :human
+    :format :simple-board}))
 
 (defn -main [& _] (start!))
 

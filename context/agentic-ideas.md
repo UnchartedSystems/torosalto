@@ -1,4 +1,4 @@
-# Agentic Strategy
+# Agentic Ideas
 
 Right now this spec is oriented towards the clojure components of ToroSalto.
 
